@@ -1,69 +1,1125 @@
-import Image from "next/image";
+'use client';
 
-export default function Home() {
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import 'bootstrap/dist/css/bootstrap.min.css';
+import './SruthiTanpuraStudio.css';
+
+interface PitchOption {
+  key: string;
+  kattai: string;
+  semi: number;
+}
+
+interface SwaraNote {
+  swara: string;
+  semi: number;
+}
+
+interface MelakartaRaga {
+  num: number;
+  name: string;
+  swaras: SwaraNote[];
+}
+
+interface HeldVoiceHandle {
+  freq: number;
+  osc1: OscillatorNode;
+  osc2: OscillatorNode;
+  oscHarm: OscillatorNode;
+  stop: () => void;
+}
+
+interface ActiveScaleVoice {
+  stop: () => void;
+}
+
+const PITCHES: PitchOption[] = [
+  { key: 'C',  kattai: '1',   semi: 0 },
+  { key: 'C#', kattai: '1.5', semi: 1 },
+  { key: 'D',  kattai: '2',   semi: 2 },
+  { key: 'D#', kattai: '2.5', semi: 3 },
+  { key: 'E',  kattai: '3',   semi: 4 },
+  { key: 'F',  kattai: '4',   semi: 5 },
+  { key: 'F#', kattai: '4.5', semi: 6 },
+  { key: 'G',  kattai: '5',   semi: 7 },
+  { key: 'G#', kattai: '5.5', semi: 8 },
+  { key: 'A',  kattai: '6',   semi: 9 },
+  { key: 'A#', kattai: '6.5', semi: 10 },
+  { key: 'B',  kattai: '7',   semi: 11 },
+];
+
+// All 72 Melakarta Ragas (Index 0..71 corresponds to Melakarta #1..#72)
+const MELAKARTA_NAMES: string[] = [
+  'Kanakangi', 'Ratnangi', 'Ganamurti', 'Vanaspati', 'Manavati', 'Tanarupi',
+  'Senavati', 'Hanumatodi', 'Dhenuka', 'Natakapriya', 'Kokilapriya', 'Rupavati',
+  'Gayakapriya', 'Vakulabharanam', 'Mayamalavagowla', 'Chakravakam', 'Suryakantam', 'Hatakambari',
+  'Jhankaradhwani', 'Natabhairavi', 'Keeravani', 'Kharaharapriya', 'Gourimanohari', 'Varunapriya',
+  'Mararanjani', 'Charukesi', 'Sarasangi', 'Harikambhoji', 'Dheerasankarabharanam', 'Naganandini',
+  'Yagapriya', 'Ragavardhini', 'Gangeyabhushani', 'Vagadheeswari', 'Shulini', 'Chalanata',
+  'Salagam', 'Jalarnavam', 'Jhalavarali', 'Navaneetam', 'Pavani', 'Raghupriya',
+  'Gavambhodi', 'Bhavapriya', 'Shubhapantuvarali', 'Shadvidamargini', 'Suvarnangi', 'Divyamani',
+  'Dhavalambari', 'Namanarayani', 'Kamavardhini (Pantuvarali)', 'Ramapriya', 'Gamanashrama', 'Vishwambari',
+  'Shamalangi', 'Shanmukhapriya', 'Simhendramadhyamam', 'Hemavati', 'Dharmavati', 'Neetimati',
+  'Kantamani', 'Rishabhapriya', 'Latangi', 'Vachaspati', 'Mechakalyani', 'Chitrambari',
+  'Sucharitra', 'Jyotiswarupini', 'Dhatuvardani', 'Nasikabhushani', 'Kosalam', 'Rasikapriya',
+];
+
+const RI_GA_COMBOS = [
+  { rSemi: 1, gSemi: 2, rName: 'R1', gName: 'G1' },
+  { rSemi: 1, gSemi: 3, rName: 'R1', gName: 'G2' },
+  { rSemi: 1, gSemi: 4, rName: 'R1', gName: 'G3' },
+  { rSemi: 2, gSemi: 3, rName: 'R2', gName: 'G2' },
+  { rSemi: 2, gSemi: 4, rName: 'R2', gName: 'G3' },
+  { rSemi: 3, gSemi: 4, rName: 'R3', gName: 'G3' },
+];
+
+const DA_NI_COMBOS = [
+  { dSemi: 8,  nSemi: 9,  dName: 'D1', nName: 'N1' },
+  { dSemi: 8,  nSemi: 10, dName: 'D1', nName: 'N2' },
+  { dSemi: 8,  nSemi: 11, dName: 'D1', nName: 'N3' },
+  { dSemi: 9,  nSemi: 10, dName: 'D2', nName: 'N2' },
+  { dSemi: 9,  nSemi: 11, dName: 'D2', nName: 'N3' },
+  { dSemi: 10, nSemi: 11, dName: 'D3', nName: 'N3' },
+];
+
+const MELAKARTA_RAGAS: MelakartaRaga[] = MELAKARTA_NAMES.map((name, idx) => {
+  const num = idx + 1;
+  const isPratiMa = idx >= 36;
+  const localIdx = idx % 36;
+  const chakraIdx = Math.floor(localIdx / 6);
+  const variantIdx = localIdx % 6;
+
+  const rg = RI_GA_COMBOS[chakraIdx];
+  const dn = DA_NI_COMBOS[variantIdx];
+
+  const swaras: SwaraNote[] = [
+    { swara: 'Sa',       semi: 0 },
+    { swara: rg.rName,   semi: rg.rSemi },
+    { swara: rg.gName,   semi: rg.gSemi },
+    { swara: isPratiMa ? 'M2' : 'M1', semi: isPratiMa ? 6 : 5 },
+    { swara: 'Pa',       semi: 7 },
+    { swara: dn.dName,   semi: dn.dSemi },
+    { swara: dn.nName,   semi: dn.nSemi },
+    { swara: "Sa'",      semi: 12 },
+  ];
+
+  return { num, name, swaras };
+});
+
+const SEMI_TO_DEFAULT_SWARA: Record<number, string> = {
+  0:  'Sa',
+  1:  'R1',
+  2:  'R2',
+  3:  'G2',
+  4:  'G3',
+  5:  'M1',
+  6:  'M2',
+  7:  'Pa',
+  8:  'D1',
+  9:  'D2',
+  10: 'N2',
+  11: 'N3',
+  12: "Sa'",
+  13: "R1'",
+  14: "R2'",
+  15: "G2'",
+  16: "G3'",
+  17: "M1'",
+  18: "M2'",
+  19: "Pa'",
+};
+
+const KEYBOARD_MAP: string[] = [
+  'a', 'w', 's', 'e', 'd', 'f', 't', 'g', 'y', 'h', 'u', 'j',
+  'k', 'o', 'l', 'p', ';', "'", '[', ']', ',',
+];
+
+function makeReedBuzzCurve(drive = 8.5): Float32Array<ArrayBuffer> {
+  const samples = 44100;
+  const buffer = new ArrayBuffer(samples * Float32Array.BYTES_PER_ELEMENT);
+  const curve = new Float32Array(buffer);
+  for (let i = 0; i < samples; i++) {
+    const x = (i * 2) / samples - 1;
+    const shaped = x >= 0
+      ? Math.tanh(x * drive * 1.15)
+      : Math.tanh(x * drive * 0.9);
+    curve[i] = shaped / Math.tanh(drive * 1.15);
+  }
+  return curve;
+}
+
+export default function ConventionalShrutiBox() {
+  const [pitchIdx, setPitchIdx] = useState<number>(8); // G# / 5.5 Kattai
+  const [a4Ref, setA4Ref] = useState<number>(440);
+  const [centsOffset, setCentsOffset] = useState<number>(0);
+
+  const [volume, setVolume] = useState<number>(0.3);
+  const [droneBalance, setDroneBalance] = useState<number>(0.85);
+  const [swaraBalance, setSwaraBalance] = useState<number>(0.75);
+
+  const [isPlaying, setIsPlaying] = useState<boolean>(false);
+  const [isPaused, setIsPaused] = useState<boolean>(false);
+  const [activeStep, setActiveStep] = useState<number | null>(null);
+
+  const [selectedRagaIdx, setSelectedRagaIdx] = useState<number>(14); // #15 Mayamalavagowla
+  const [includeTaraSthayi, setIncludeTaraSthayi] = useState<boolean>(false); // Off by default
+  const [activeSwaraSemi, setActiveSwaraSemi] = useState<number | null>(null);
+  const [heldSemis, setHeldSemis] = useState<number[]>([]);
+  const [deerghamMultiplier, setDeerghamMultiplier] = useState<number>(2);
+  const [isPlayingScale, setIsPlayingScale] = useState<boolean>(false);
+
+  const ctxRef = useRef<AudioContext | null>(null);
+  const masterGainRef = useRef<GainNode | null>(null);
+  const droneGainRef = useRef<GainNode | null>(null);
+  const swaraGainRef = useRef<GainNode | null>(null);
+  const buzzBusRef = useRef<WaveShaperNode | null>(null);
+
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const scaleTimersRef = useRef<ReturnType<typeof setTimeout>[]>([]);
+  const activeScaleVoiceRef = useRef<ActiveScaleVoice | null>(null);
+  const stepIndexRef = useRef<number>(0);
+  const activeFlagRef = useRef<boolean>(false);
+  const heldVoicesRef = useRef<Record<number, HeldVoiceHandle>>({});
+
+  const saHz = useMemo(() => {
+    const midi = 60 + PITCHES[pitchIdx].semi;
+    const calibratedSemitone = midi - 69 + centsOffset / 100;
+    return a4Ref * Math.pow(2, calibratedSemitone / 12);
+  }, [pitchIdx, a4Ref, centsOffset]);
+
+  const currentRaga = MELAKARTA_RAGAS[selectedRagaIdx];
+
+  const arohanaAvarohanaText = useMemo(() => {
+    const asc = currentRaga.swaras.map((s) => s.swara).join(' ');
+    const desc = [...currentRaga.swaras]
+      .reverse()
+      .map((s) => s.swara)
+      .join(' ');
+    return { asc, desc };
+  }, [currentRaga]);
+
+  const activeSwaraInfo = useMemo(() => {
+    const targetSemi =
+      activeSwaraSemi !== null
+        ? activeSwaraSemi
+        : heldSemis.length > 0
+        ? heldSemis[heldSemis.length - 1]
+        : null;
+
+    if (targetSemi === null) return null;
+
+    const isTara = targetSemi > 12;
+    const baseMatch = currentRaga.swaras.find((s) => s.semi === targetSemi % 12);
+    const label = baseMatch
+      ? isTara
+        ? `${baseMatch.swara.replace("'", '')}'`
+        : baseMatch.swara
+      : SEMI_TO_DEFAULT_SWARA[targetSemi] ?? `S+${targetSemi}`;
+    const freq = saHz * Math.pow(2, targetSemi / 12);
+
+    return { label, freq };
+  }, [activeSwaraSemi, heldSemis, currentRaga, saHz]);
+
+  const scaleSequenceSemis = useMemo(() => {
+    const baseSemis = currentRaga.swaras.map((s) => s.semi);
+    if (!includeTaraSthayi) {
+      const asc = baseSemis;
+      const desc = [...baseSemis].reverse().slice(1);
+      return [...asc, ...desc];
+    }
+
+    const taraSemis = currentRaga.swaras
+      .filter((s) => s.semi > 0 && s.semi <= 7)
+      .map((s) => s.semi + 12);
+
+    const asc = [...baseSemis, ...taraSemis];
+    const desc = [...asc].reverse().slice(1);
+    return [...asc, ...desc];
+  }, [currentRaga, includeTaraSthayi]);
+
+  // Sequence: Sa (Low Root) -> Pa (Fifth) -> Sa' (Upper Oct)
+  const patternSteps = useMemo(() => {
+    return [
+      { id: 0, buttonIdx: 0, label: 'Sa',  sub: 'Low Root',  freq: saHz * 0.5, intervalMs: 1100 },
+      { id: 1, buttonIdx: 1, label: 'Pa',  sub: 'Fifth',     freq: saHz * 1.5, intervalMs: 1100 },
+      { id: 2, buttonIdx: 2, label: "Sa'", sub: 'Upper Oct', freq: saHz * 2.0, intervalMs: 1200 },
+    ];
+  }, [saHz]);
+
+  const stringButtons = useMemo(() => {
+    return [
+      { id: 0, label: 'Sa',  sub: 'Low Root',  freq: saHz * 0.5 },
+      { id: 1, label: 'Pa',  sub: 'Fifth',     freq: saHz * 1.5 },
+      { id: 2, label: "Sa'", sub: 'Upper Oct', freq: saHz * 2.0 },
+    ];
+  }, [saHz]);
+
+  const patternRef = useRef(patternSteps);
+  patternRef.current = patternSteps;
+
+  const ensureEngine = useCallback((): AudioContext => {
+    if (ctxRef.current) return ctxRef.current;
+
+    const AudioCtx =
+      window.AudioContext ||
+      (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    const ctx = new AudioCtx();
+
+    const shaper = ctx.createWaveShaper();
+    shaper.curve = makeReedBuzzCurve(8.5);
+    shaper.oversample = '4x';
+
+    const droneBus = ctx.createGain();
+    droneBus.gain.value = droneBalance;
+
+    const swaraBus = ctx.createGain();
+    swaraBus.gain.value = swaraBalance;
+
+    const reedFormant = ctx.createBiquadFilter();
+    reedFormant.type = 'bandpass';
+    reedFormant.frequency.value = 1150;
+    reedFormant.Q.value = 1.15;
+
+    const formantGain = ctx.createGain();
+    formantGain.gain.value = 0.45;
+
+    const lowpass = ctx.createBiquadFilter();
+    lowpass.type = 'lowpass';
+    lowpass.frequency.value = 2400;
+    lowpass.Q.value = 1.1;
+
+    const compressor = ctx.createDynamicsCompressor();
+    compressor.threshold.value = -16;
+    compressor.knee.value = 12;
+    compressor.ratio.value = 5;
+
+    const masterGain = ctx.createGain();
+    masterGain.gain.value = 0;
+
+    droneBus.connect(shaper);
+    swaraBus.connect(shaper);
+
+    shaper.connect(lowpass);
+    shaper.connect(reedFormant);
+    reedFormant.connect(formantGain);
+    formantGain.connect(lowpass);
+
+    lowpass.connect(compressor);
+    compressor.connect(masterGain);
+    masterGain.connect(ctx.destination);
+
+    ctxRef.current = ctx;
+    droneGainRef.current = droneBus;
+    swaraGainRef.current = swaraBus;
+    buzzBusRef.current = shaper;
+    masterGainRef.current = masterGain;
+
+    return ctx;
+  }, [droneBalance, swaraBalance]);
+
+  useEffect(() => {
+    const ctx = ctxRef.current;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    if (droneGainRef.current) {
+      droneGainRef.current.gain.setTargetAtTime(droneBalance, now, 0.03);
+    }
+    if (swaraGainRef.current) {
+      swaraGainRef.current.gain.setTargetAtTime(swaraBalance, now, 0.03);
+    }
+  }, [droneBalance, swaraBalance]);
+
+  useEffect(() => {
+    const ctx = ctxRef.current;
+    const gainNode = masterGainRef.current;
+    if (!ctx || !gainNode) return;
+
+    const now = ctx.currentTime;
+    const droneActive = isPlaying && !isPaused && droneBalance > 0;
+    const swaraActive =
+      (heldSemis.length > 0 || activeSwaraSemi !== null || isPlayingScale) && swaraBalance > 0;
+    const target = droneActive || swaraActive ? volume * 0.6 : 0;
+
+    gainNode.gain.cancelScheduledValues(now);
+    if (isPlayingScale) {
+      gainNode.gain.setValueAtTime(target, now);
+    } else {
+      gainNode.gain.setTargetAtTime(target, now, droneActive || swaraActive ? 0.04 : 0.08);
+    }
+  }, [isPlaying, isPaused, isPlayingScale, heldSemis.length, activeSwaraSemi, volume, droneBalance, swaraBalance]);
+
+  useEffect(() => {
+    const ctx = ctxRef.current;
+    if (!ctx) return;
+    const now = ctx.currentTime;
+    const voices = heldVoicesRef.current;
+
+    Object.entries(voices).forEach(([semiStr, handle]) => {
+      const semi = Number(semiStr);
+      const nextFreq = saHz * Math.pow(2, semi / 12);
+      handle.freq = nextFreq;
+      try {
+        handle.osc1.frequency.setTargetAtTime(nextFreq, now, 0.03);
+        handle.osc2.frequency.setTargetAtTime(nextFreq, now, 0.03);
+        handle.oscHarm.frequency.setTargetAtTime(nextFreq * 2, now, 0.03);
+      } catch {
+        // Ignore if oscillator already stopped
+      }
+    });
+  }, [saHz]);
+
+  const playStepNote = useCallback(
+    (freq: number, buttonIdx: number | null, holdSec = 5.6, gainScale = 1.0) => {
+      const ctx = ensureEngine();
+      if (ctx.state === 'suspended') {
+        ctx.resume();
+      }
+      if (!droneGainRef.current) return;
+
+      const now = ctx.currentTime;
+
+      if (buttonIdx !== null) {
+        setActiveStep(buttonIdx);
+        setTimeout(() => {
+          setActiveStep((prev) => (prev === buttonIdx ? null : prev));
+        }, 550);
+      }
+
+      const voiceGain = ctx.createGain();
+      voiceGain.gain.setValueAtTime(0.0001, now);
+      voiceGain.gain.linearRampToValueAtTime(0.28 * gainScale, now + 0.07);
+      voiceGain.gain.setTargetAtTime(0.18 * gainScale, now + 0.14, 1.3);
+      voiceGain.gain.exponentialRampToValueAtTime(0.0001, now + holdSec);
+
+      const osc1 = ctx.createOscillator();
+      osc1.type = 'sawtooth';
+      osc1.frequency.setValueAtTime(freq, now);
+      osc1.detune.setValueAtTime(-3.5, now);
+
+      const osc2 = ctx.createOscillator();
+      osc2.type = 'sawtooth';
+      osc2.frequency.setValueAtTime(freq, now);
+      osc2.detune.setValueAtTime(3.5, now);
+
+      const oscHarm = ctx.createOscillator();
+      oscHarm.type = 'sawtooth';
+      oscHarm.frequency.setValueAtTime(freq * 2, now);
+      oscHarm.detune.setValueAtTime(1.5, now);
+
+      const harmGain = ctx.createGain();
+      harmGain.gain.setValueAtTime(0.02, now);
+      harmGain.gain.linearRampToValueAtTime(0.35, now + 0.28);
+      harmGain.gain.exponentialRampToValueAtTime(0.0001, now + holdSec * 0.9);
+
+      osc1.connect(voiceGain);
+      osc2.connect(voiceGain);
+      oscHarm.connect(harmGain);
+      harmGain.connect(voiceGain);
+      voiceGain.connect(droneGainRef.current);
+
+      osc1.start(now);
+      osc2.start(now);
+      oscHarm.start(now);
+
+      osc1.stop(now + holdSec + 0.08);
+      osc2.stop(now + holdSec + 0.08);
+      oscHarm.stop(now + holdSec + 0.08);
+    },
+    [ensureEngine]
+  );
+
+  const startHeldSwara = useCallback(
+    (semi: number) => {
+      const ctx = ensureEngine();
+      if (ctx.state === 'suspended') {
+        ctx.resume();
+      }
+      if (!swaraGainRef.current) return;
+
+      const voices = heldVoicesRef.current ?? {};
+      if (voices[semi]) {
+        voices[semi].stop();
+        delete voices[semi];
+      }
+
+      const now = ctx.currentTime;
+      const master = masterGainRef.current;
+      if (master && swaraBalance > 0) {
+        master.gain.cancelScheduledValues(now);
+        master.gain.setTargetAtTime(volume * 0.6, now, 0.02);
+      }
+
+      const freq = saHz * Math.pow(2, semi / 12);
+      setActiveSwaraSemi(semi);
+      setHeldSemis((prev) => (prev.includes(semi) ? prev : [...prev, semi]));
+
+      const voiceGain = ctx.createGain();
+      voiceGain.gain.setValueAtTime(0.0001, now);
+      voiceGain.gain.linearRampToValueAtTime(0.28, now + 0.06);
+      voiceGain.gain.setTargetAtTime(0.22, now + 0.14, 0.22 * deerghamMultiplier);
+
+      const osc1 = ctx.createOscillator();
+      osc1.type = 'sawtooth';
+      osc1.frequency.setValueAtTime(freq, now);
+      osc1.detune.setValueAtTime(-3.5, now);
+
+      const osc2 = ctx.createOscillator();
+      osc2.type = 'sawtooth';
+      osc2.frequency.setValueAtTime(freq, now);
+      osc2.detune.setValueAtTime(3.5, now);
+
+      const oscHarm = ctx.createOscillator();
+      oscHarm.type = 'sawtooth';
+      oscHarm.frequency.setValueAtTime(freq * 2, now);
+      oscHarm.detune.setValueAtTime(1.5, now);
+
+      const harmGain = ctx.createGain();
+      harmGain.gain.setValueAtTime(0.02, now);
+      harmGain.gain.linearRampToValueAtTime(0.34, now + 0.25);
+
+      osc1.connect(voiceGain);
+      osc2.connect(voiceGain);
+      oscHarm.connect(harmGain);
+      harmGain.connect(voiceGain);
+      voiceGain.connect(swaraGainRef.current);
+
+      osc1.start(now);
+      osc2.start(now);
+      oscHarm.start(now);
+
+      const stopVoice = () => {
+        const t = ctx.currentTime;
+        const releaseSec = 0.18 * deerghamMultiplier;
+        try {
+          voiceGain.gain.cancelScheduledValues(t);
+          voiceGain.gain.setValueAtTime(Math.max(0.0001, voiceGain.gain.value), t);
+          voiceGain.gain.exponentialRampToValueAtTime(0.0001, t + releaseSec);
+
+          harmGain.gain.cancelScheduledValues(t);
+          harmGain.gain.setValueAtTime(Math.max(0.0001, harmGain.gain.value), t);
+          harmGain.gain.exponentialRampToValueAtTime(0.0001, t + releaseSec);
+
+          osc1.stop(t + releaseSec + 0.05);
+          osc2.stop(t + releaseSec + 0.05);
+          oscHarm.stop(t + releaseSec + 0.05);
+        } catch {
+          // Already stopped
+        }
+      };
+
+      voices[semi] = {
+        freq,
+        osc1,
+        osc2,
+        oscHarm,
+        stop: stopVoice,
+      };
+    },
+    [deerghamMultiplier, ensureEngine, saHz, swaraBalance, volume]
+  );
+
+  const releaseHeldSwara = useCallback((semi: number) => {
+    const voices = heldVoicesRef.current ?? {};
+    if (voices[semi]) {
+      voices[semi].stop();
+      delete voices[semi];
+    }
+    setHeldSemis((prev) => prev.filter((item) => item !== semi));
+    setActiveSwaraSemi((prev) => (prev === semi ? null : prev));
+  }, []);
+
+  const stopAllVoicesSilent = useCallback(() => {
+    const voices = heldVoicesRef.current ?? {};
+    Object.keys(voices).forEach((key) => {
+      const handle = voices[Number(key)];
+      if (handle) {
+        handle.stop();
+      }
+      delete voices[Number(key)];
+    });
+  }, []);
+
+  const releaseAllHeldSwaras = useCallback(() => {
+    stopAllVoicesSilent();
+    setHeldSemis([]);
+    setActiveSwaraSemi(null);
+  }, [stopAllVoicesSilent]);
+
+  const stopScalePlayback = useCallback(() => {
+    scaleTimersRef.current.forEach((id) => clearTimeout(id));
+    scaleTimersRef.current = [];
+    if (activeScaleVoiceRef.current) {
+      activeScaleVoiceRef.current.stop();
+      activeScaleVoiceRef.current = null;
+    }
+    setIsPlayingScale(false);
+    setActiveSwaraSemi(null);
+  }, []);
+
+  const handlePlayArohanaAvarohana = useCallback(async () => {
+    if (isPlayingScale) {
+      stopScalePlayback();
+      return;
+    }
+
+    stopScalePlayback();
+
+    const ctx = ensureEngine();
+    if (ctx.state === 'suspended') {
+      await ctx.resume();
+    }
+
+    if (!swaraGainRef.current || !masterGainRef.current) return;
+
+    const targetMaster = swaraBalance > 0 ? volume * 0.6 : 0;
+    const t0 = ctx.currentTime;
+    masterGainRef.current.gain.cancelScheduledValues(t0);
+    masterGainRef.current.gain.setValueAtTime(targetMaster, t0);
+
+    setIsPlayingScale(true);
+
+    const playSingleScaleNote = (semi: number, durationSec: number) => {
+      if (activeScaleVoiceRef.current) {
+        activeScaleVoiceRef.current.stop();
+        activeScaleVoiceRef.current = null;
+      }
+
+      setActiveSwaraSemi(semi);
+      const freq = saHz * Math.pow(2, semi / 12);
+      const now = ctx.currentTime;
+
+      const noteGain = ctx.createGain();
+      noteGain.gain.setValueAtTime(0.0001, now);
+      noteGain.gain.linearRampToValueAtTime(0.24, now + 0.02);
+      noteGain.gain.setValueAtTime(0.22, now + Math.max(0.03, durationSec - 0.08));
+      noteGain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+
+      const osc1 = ctx.createOscillator();
+      osc1.type = 'sawtooth';
+      osc1.frequency.setValueAtTime(freq, now);
+      osc1.detune.setValueAtTime(-3, now);
+
+      const osc2 = ctx.createOscillator();
+      osc2.type = 'sawtooth';
+      osc2.frequency.setValueAtTime(freq, now);
+      osc2.detune.setValueAtTime(3, now);
+
+      osc1.connect(noteGain);
+      osc2.connect(noteGain);
+      noteGain.connect(swaraGainRef.current!);
+
+      osc1.start(now);
+      osc2.start(now);
+      osc1.stop(now + durationSec + 0.01);
+      osc2.stop(now + durationSec + 0.01);
+
+      activeScaleVoiceRef.current = {
+        stop: () => {
+          try {
+            osc1.stop();
+            osc2.stop();
+            osc1.disconnect();
+            osc2.disconnect();
+            noteGain.disconnect();
+          } catch {
+            // Already stopped
+          }
+        },
+      };
+    };
+
+    const stepMs = 520;
+    const noteDurationSec = 0.44;
+    let stepIdx = 0;
+
+    const advanceStep = () => {
+      if (stepIdx >= scaleSequenceSemis.length) {
+        if (activeScaleVoiceRef.current) {
+          activeScaleVoiceRef.current.stop();
+          activeScaleVoiceRef.current = null;
+        }
+        setIsPlayingScale(false);
+        setActiveSwaraSemi(null);
+        scaleTimersRef.current = [];
+        return;
+      }
+
+      playSingleScaleNote(scaleSequenceSemis[stepIdx], noteDurationSec);
+      stepIdx += 1;
+
+      const nextTimer = setTimeout(advanceStep, stepMs);
+      scaleTimersRef.current = [nextTimer];
+    };
+
+    const initialTimer = setTimeout(advanceStep, 80);
+    scaleTimersRef.current = [initialTimer];
+  }, [ensureEngine, isPlayingScale, saHz, scaleSequenceSemis, stopScalePlayback, swaraBalance, volume]);
+
+  const maxSemi = includeTaraSthayi ? 19 : 12;
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      if (target && (target.tagName === 'SELECT' || target.tagName === 'INPUT')) return;
+      const semi = KEYBOARD_MAP.indexOf(e.key.toLowerCase());
+      if (semi !== -1 && semi <= maxSemi) {
+        startHeldSwara(semi);
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      const semi = KEYBOARD_MAP.indexOf(e.key.toLowerCase());
+      if (semi !== -1) {
+        releaseHeldSwara(semi);
+      }
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+    };
+  }, [maxSemi, releaseHeldSwara, startHeldSwara]);
+
+  const runCycle = useCallback(() => {
+    if (!activeFlagRef.current) return;
+    const steps = patternRef.current;
+    const idx = stepIndexRef.current % steps.length;
+    const item = steps[idx];
+
+    playStepNote(item.freq, item.buttonIdx, 5.8);
+    stepIndexRef.current = idx + 1;
+    timerRef.current = setTimeout(runCycle, item.intervalMs);
+  }, [playStepNote]);
+
+  const handleStartOrResume = () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    const ctx = ensureEngine();
+    if (ctx.state === 'suspended') {
+      ctx.resume();
+    }
+    if (!isPlaying) {
+      stepIndexRef.current = 0;
+    }
+    setIsPlaying(true);
+    setIsPaused(false);
+    activeFlagRef.current = true;
+    runCycle();
+  };
+
+  const handlePause = () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    activeFlagRef.current = false;
+    setIsPaused(true);
+    setActiveStep(null);
+  };
+
+  const handleStop = () => {
+    if (timerRef.current) clearTimeout(timerRef.current);
+    stopScalePlayback();
+    releaseAllHeldSwaras();
+    activeFlagRef.current = false;
+    stepIndexRef.current = 0;
+    setIsPlaying(false);
+    setIsPaused(false);
+    setActiveStep(null);
+  };
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+      scaleTimersRef.current.forEach((id) => clearTimeout(id));
+      if (activeScaleVoiceRef.current) {
+        activeScaleVoiceRef.current.stop();
+        activeScaleVoiceRef.current = null;
+      }
+      stopAllVoicesSilent();
+      if (ctxRef.current) {
+        ctxRef.current.close();
+        ctxRef.current = null;
+      }
+    };
+  }, [stopAllVoicesSilent]);
+
+  const currentPitch = PITCHES[pitchIdx];
+
+  const { madhyaSwaraKeys, taraSwaraKeys } = useMemo(() => {
+    const parentSwaras = currentRaga.swaras;
+
+    const allKeys = Array.from({ length: maxSemi + 1 }, (_, semi) => {
+      const pitchName = PITCHES[(pitchIdx + semi) % 12].key;
+      const isTara = semi > 12;
+      const baseMatch = parentSwaras.find((s) => s.semi === semi % 12);
+
+      let swaraLabel = SEMI_TO_DEFAULT_SWARA[semi] ?? `S+${semi}`;
+      let inRaga = false;
+
+      if (baseMatch) {
+        swaraLabel = isTara ? `${baseMatch.swara.replace("'", '')}'` : baseMatch.swara;
+        inRaga = semi <= 12 || includeTaraSthayi;
+      }
+
+      const isAnchor =
+        swaraLabel === 'Sa' ||
+        swaraLabel === "Sa'" ||
+        swaraLabel === 'Pa' ||
+        swaraLabel === "Pa'";
+
+      return {
+        semi,
+        pitchName,
+        swaraLabel,
+        inRaga,
+        isAnchor,
+        shortcut: KEYBOARD_MAP[semi]?.toUpperCase() ?? '',
+      };
+    });
+
+    return {
+      madhyaSwaraKeys: allKeys.slice(0, 13), // Row 1: Sa (0) through Sa' (12) in one line
+      taraSwaraKeys: allKeys.slice(13),     // Row 2: R1' (13) through Pa' (19) when High Notes is On
+    };
+  }, [currentRaga, includeTaraSthayi, maxSemi, pitchIdx]);
+
+  const renderSwaraButton = (k: (typeof madhyaSwaraKeys)[number]) => {
+    const isHeld = heldSemis.includes(k.semi) || activeSwaraSemi === k.semi;
+    const swaraMark = isHeld ? '♪' : k.isAnchor ? '𝄞' : k.inRaga ? '●' : '·';
+
+    return (
+      <button
+        key={k.semi}
+        type="button"
+        onPointerDown={(e) => {
+          e.preventDefault();
+          startHeldSwara(k.semi);
+        }}
+        onPointerUp={() => releaseHeldSwara(k.semi)}
+        onPointerLeave={() => {
+          if (heldSemis.includes(k.semi)) {
+            releaseHeldSwara(k.semi);
+          }
+        }}
+        onPointerCancel={() => releaseHeldSwara(k.semi)}
+        title={`${k.swaraLabel} (${k.pitchName}) · Key ${k.shortcut}`}
+        className={`reed-key ${k.inRaga ? 'selected' : ''} ${isHeld ? 'plucking' : ''}`}
+        style={{
+          position: 'relative',
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          width: '100%',
+          minWidth: 0,
+          minHeight: '56px',
+          padding: '12px 1px 6px',
+          borderRadius: '6px',
+          opacity: k.inRaga ? 1 : 0.45,
+          transform: isHeld ? 'translateY(2px) scale(0.97)' : 'none',
+          transition: 'transform 0.08s ease, opacity 0.15s ease',
+          touchAction: 'none',
+        }}
+      >
+        {k.shortcut && (
+          <span
+            style={{
+              position: 'absolute',
+              top: '2px',
+              right: '2px',
+              fontSize: '0.48rem',
+              lineHeight: 1,
+              padding: '1px 2px',
+              borderRadius: '3px',
+              background: 'rgba(20, 12, 6, 0.22)',
+              opacity: 0.78,
+            }}
+          >
+            {k.shortcut}
+          </span>
+        )}
+        <span style={{ fontSize: '0.55rem', lineHeight: 1, marginBottom: '2px' }} aria-hidden="true">
+          {swaraMark}
+        </span>
+        <span style={{ fontWeight: 700, fontSize: '0.72rem', lineHeight: 1.1, whiteSpace: 'nowrap' }}>
+          {k.swaraLabel}
+        </span>
+        <span className="reed-kattai" style={{ fontSize: '0.54rem', lineHeight: 1.1, marginTop: '2px', whiteSpace: 'nowrap' }}>
+          {k.pitchName}
+        </span>
+      </button>
+    );
+  };
+
   return (
-    <div className="flex flex-col flex-1 items-center justify-center bg-zinc-50 font-sans dark:bg-black">
-      <main className="flex flex-1 w-full max-w-3xl flex-col items-center justify-between py-32 px-16 bg-white dark:bg-black sm:items-start">
-        <Image
-          className="dark:invert h-5 w-[100px]"
-          src="/next.svg"
-          alt="Next.js logo"
-          width={100}
-          height={20}
-          priority
-        />
-        <div className="flex flex-col items-center gap-6 text-center sm:items-start sm:text-left">
-          <h1 className="max-w-xs text-3xl font-semibold leading-10 tracking-tight text-black dark:text-zinc-50">
-            To get started, edit the{" "}
-            <code className="rounded bg-black/[.06] px-1.5 py-0.5 font-mono text-[0.9em] dark:bg-white/[.08]">
-              page.tsx
-            </code>{" "}
-            file.
-          </h1>
-          <p className="max-w-md text-lg leading-8 text-zinc-600 dark:text-zinc-400">
-            Looking for a starting point or more instructions? Head over to{" "}
-            <a
-              href="https://vercel.com/templates?framework=next.js&utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+    <div className="box-backdrop">
+      <div className="shruti-box-casing">
+        <div className="brass-faceplate">
+          <div className="box-header">
+            <h1 className="box-brand">Shruti Box · Sa Pa Sa&apos;</h1>
+            <div className="box-pitch-readout">
+              {currentPitch.key} ({currentPitch.kattai}) · {saHz.toFixed(1)} Hz
+              {centsOffset !== 0 ? ` (${centsOffset > 0 ? `+${centsOffset}` : centsOffset}¢)` : ''}
+            </div>
+            <div className="small opacity-75 ml-2">
+              Pick a Sa (Kattai) where you can sing comfortably without strain.
+            </div>
+          </div>
+
+          <div className="tanpura-deck">
+            <div
+              className="tanpura-strings-row"
+              style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}
             >
-              Templates
-            </a>{" "}
-            or the{" "}
-            <a
-              href="https://nextjs.org/learn?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-              className="font-medium text-zinc-950 dark:text-zinc-50"
+              {stringButtons.map((btn, idx) => (
+                <button
+                  key={btn.id}
+                  type="button"
+                  onClick={() => playStepNote(btn.freq, idx, 5.0)}
+                  className={`peg-string-btn ${activeStep === idx ? 'plucking' : ''}`}
+                >
+                  <span className="peg-label">{btn.label}</span>
+                  <span className="peg-sub">{btn.sub}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="reed-keys-grid">
+            {PITCHES.map((p, idx) => (
+              <button
+                key={p.key}
+                type="button"
+                onClick={() => setPitchIdx(idx)}
+                className={`reed-key ${pitchIdx === idx ? 'selected' : ''}`}
+              >
+                <span>{p.key}</span>
+                <span className="reed-kattai">{p.kattai}</span>
+              </button>
+            ))}
+          </div>
+
+          <div className="box-controls mt-2">
+            {!isPlaying || isPaused ? (
+              <button
+                type="button"
+                onClick={handleStartOrResume}
+                className="power-toggle-btn on"
+              >
+                {isPaused ? 'Resume' : 'Start'}
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handlePause}
+                className="power-toggle-btn"
+              >
+                Pause
+              </button>
+            )}
+
+            <button
+              type="button"
+              onClick={handleStop}
+              className="mini-toggle-btn"
+              disabled={!isPlaying && !isPaused && heldSemis.length === 0 && !isPlayingScale}
             >
-              Learning
-            </a>{" "}
-            center.
-          </p>
-        </div>
-        <div className="flex flex-col gap-4 text-base font-medium sm:flex-row">
-          <a
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-foreground px-5 text-background transition-colors hover:bg-[#383838] dark:hover:bg-[#ccc] md:w-[158px]"
-            href="https://vercel.com/new?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+              Stop
+            </button>
+
+            <label className="volume-box">
+              <span>Vol</span>
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.02"
+                value={volume}
+                onChange={(e) => setVolume(parseFloat(e.target.value))}
+              />
+            </label>
+
+            <div className="small fw-semibold">
+              {activeSwaraInfo
+                ? `${activeSwaraInfo.label} · ${activeSwaraInfo.freq.toFixed(1)} Hz`
+                : 'Swara: —'}
+            </div>
+          </div>
+
+          <div
+            className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2"
+            style={{ borderTop: '1px solid rgba(180, 130, 55, 0.25)' }}
           >
-            <Image
-              className="dark:invert h-[14px] w-4"
-              src="/vercel.svg"
-              alt="Vercel logomark"
-              width={16}
-              height={14}
-            />
-            Deploy Now
-          </a>
-          <a
-            className="flex h-12 w-full items-center justify-center rounded-full border border-solid border-black/[.08] px-5 transition-colors hover:border-transparent hover:bg-black/[.04] dark:border-white/[.145] dark:hover:bg-[#1a1a1a] md:w-[158px]"
-            href="https://nextjs.org/docs?utm_source=create-next-app&utm_medium=appdir-template-tw&utm_campaign=create-next-app"
-            target="_blank"
-            rel="noopener noreferrer"
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <label className="volume-box">
+                <span>Drone</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.02"
+                  value={droneBalance}
+                  onChange={(e) => setDroneBalance(parseFloat(e.target.value))}
+                />
+              </label>
+
+              <label className="volume-box">
+                <span>Swara</span>
+                <input
+                  type="range"
+                  min="0"
+                  max="1"
+                  step="0.02"
+                  value={swaraBalance}
+                  onChange={(e) => setSwaraBalance(parseFloat(e.target.value))}
+                />
+              </label>
+            </div>
+
+            <div className="d-flex flex-wrap align-items-center gap-2">
+              <div className="d-flex align-items-center gap-1">
+                {[440, 432].map((refHz) => (
+                  <button
+                    key={refHz}
+                    type="button"
+                    onClick={() => setA4Ref(refHz)}
+                    className={`mini-toggle-btn ${a4Ref === refHz ? 'active' : ''}`}
+                  >
+                    A4={refHz}
+                  </button>
+                ))}
+              </div>
+
+              <label className="volume-box" title="Fine-tune offset in cents">
+                <span>
+                  {centsOffset > 0 ? `+${centsOffset}¢` : `${centsOffset}¢`}
+                </span>
+                <input
+                  type="range"
+                  min="-50"
+                  max="50"
+                  step="1"
+                  value={centsOffset}
+                  onChange={(e) => setCentsOffset(parseInt(e.target.value, 10))}
+                />
+              </label>
+
+              {centsOffset !== 0 && (
+                <button
+                  type="button"
+                  onClick={() => setCentsOffset(0)}
+                  className="mini-toggle-btn"
+                >
+                  0¢
+                </button>
+              )}
+            </div>
+          </div>
+
+          <div
+            className="melakarta-deck mt-3 pt-2"
+            style={{ borderTop: '1px solid rgba(180, 130, 55, 0.35)' }}
           >
-            Documentation
-          </a>
+            <div className="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+              <div className="d-flex align-items-center gap-2 flex-grow-1">
+                <label
+                  htmlFor="melakarta-select"
+                  className="small fw-semibold mb-0"
+                  style={{ whiteSpace: 'nowrap' }}
+                >
+                  Melakarta:
+                </label>
+                <select
+                  id="melakarta-select"
+                  className="form-select form-select-sm"
+                  value={selectedRagaIdx}
+                  onChange={(e) => {
+                    stopScalePlayback();
+                    releaseAllHeldSwaras();
+                    setSelectedRagaIdx(Number(e.target.value));
+                  }}
+                >
+                  {MELAKARTA_RAGAS.map((r, idx) => (
+                    <option key={r.num} value={idx}>
+                      #{r.num} {r.name}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handlePlayArohanaAvarohana()}
+                className={`mini-toggle-btn ${isPlayingScale ? 'active' : ''}`}
+              >
+                {isPlayingScale ? 'Stop Scale' : 'Scale (↑↓)'}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  stopScalePlayback();
+                  releaseAllHeldSwaras();
+                  setIncludeTaraSthayi((prev) => !prev);
+                }}
+                className={`mini-toggle-btn ${includeTaraSthayi ? 'active' : ''}`}
+              >
+                {includeTaraSthayi ? 'High Notes: On' : 'High Notes: Off'}
+              </button>
+
+              <div className="d-flex align-items-center gap-1">
+                {[
+                  { label: '1x', val: 1 },
+                  { label: '2x', val: 2 },
+                  { label: '3x', val: 3 },
+                ].map((opt) => (
+                  <button
+                    key={opt.val}
+                    type="button"
+                    onClick={() => setDeerghamMultiplier(opt.val)}
+                    className={`mini-toggle-btn ${deerghamMultiplier === opt.val ? 'active' : ''}`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="small mb-2">
+              <div><strong>Arohana:</strong> {arohanaAvarohanaText.asc}</div>
+              <div><strong>Avarohana:</strong> {arohanaAvarohanaText.desc}</div>
+            </div>
+
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(13, minmax(0, 1fr))',
+                gap: '3px',
+              }}
+            >
+              {madhyaSwaraKeys.map(renderSwaraButton)}
+            </div>
+
+            {includeTaraSthayi && taraSwaraKeys.length > 0 && (
+              <div
+                className="mt-1"
+                style={{
+                  display: 'grid',
+                  gridTemplateColumns: 'repeat(13, minmax(0, 1fr))',
+                  gap: '3px',
+                }}
+              >
+                {taraSwaraKeys.map(renderSwaraButton)}
+              </div>
+            )}
+
+            <div className="small opacity-75 mt-2">
+              Keep Drone slightly lower than your voice when singing Sarali Varisai or holding Sa and Pa.
+            </div>
+          </div>
         </div>
-      </main>
+      </div>
     </div>
   );
 }

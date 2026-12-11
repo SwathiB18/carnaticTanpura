@@ -1,0 +1,212 @@
+.box-backdrop {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px 14px;
+  background: #140d08;
+  font-family: Georgia, "Times New Roman", serif;
+}
+
+/* Conventional Wooden Box Casing */
+.shruti-box-casing {
+  width: 100%;
+  max-width: 640px;
+  background: linear-gradient(160deg, #5c3820 0%, #3d2312 45%, #28160b 100%);
+  border: 3px solid #7a4c2b;
+  border-radius: 16px;
+  padding: 22px;
+  box-shadow:
+    inset 0 2px 3px rgba(255, 214, 153, 0.25),
+    inset 0 -4px 10px rgba(0, 0, 0, 0.75),
+    0 20px 45px rgba(0, 0, 0, 0.7);
+  color: #f6ead6;
+}
+
+/* Brushed Brass Faceplate */
+.brass-faceplate {
+  background: linear-gradient(180deg, #2b1a0e 0%, #1d1109 100%);
+  border: 2px solid #c5933f;
+  border-radius: 10px;
+  padding: 18px;
+}
+
+.box-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  border-bottom: 1px solid rgba(197, 147, 63, 0.35);
+  padding-bottom: 12px;
+  margin-bottom: 18px;
+}
+
+.box-brand {
+  margin: 0;
+  font-size: 1.25rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #f3c878;
+}
+
+.box-pitch-readout {
+  font-family: monospace;
+  font-size: 0.95rem;
+  color: #f8e4be;
+  background: #120a05;
+  border: 1px solid #8c6223;
+  padding: 4px 10px;
+  border-radius: 6px;
+}
+
+/* Tanpura String Deck inside the Box */
+.tanpura-deck {
+  position: relative;
+  background: linear-gradient(90deg, #3a2010 0%, #58331a 50%, #3a2010 100%);
+  border: 1px solid #8c6223;
+  border-radius: 8px;
+  padding: 14px 12px;
+  margin-bottom: 18px;
+}
+
+.tanpura-strings-row {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+
+.peg-string-btn {
+  background: #231309;
+  border: 1px solid #7c5520;
+  border-radius: 6px;
+  padding: 10px 4px;
+  color: #edd7b0;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.peg-string-btn:hover {
+  border-color: #f3c878;
+  color: #fff3d6;
+}
+
+.peg-string-btn.plucking {
+  background: #6d4316;
+  border-color: #ffd27d;
+  color: #fff8e7;
+  box-shadow: 0 0 12px rgba(255, 210, 125, 0.45);
+}
+
+.peg-label {
+  display: block;
+  font-size: 1.05rem;
+  font-weight: bold;
+}
+
+.peg-sub {
+  display: block;
+  font-size: 0.72rem;
+  opacity: 0.8;
+}
+
+/* Shruti Box Reed / Key Bank */
+.reed-keys-grid {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+@media (max-width: 520px) {
+  .reed-keys-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+.reed-key {
+  background: linear-gradient(180deg, #f7edd9 0%, #dfd0b4 100%);
+  color: #241409;
+  border: 1px solid #8e744b;
+  border-bottom: 4px solid #755b34;
+  border-radius: 6px;
+  padding: 8px 4px;
+  cursor: pointer;
+  font-weight: bold;
+  transition: transform 0.08s ease;
+}
+
+.reed-key:active {
+  transform: translateY(2px);
+}
+
+.reed-key.selected {
+  background: linear-gradient(180deg, #ffd479 0%, #df9d36 100%);
+  border-color: #fff0c2;
+  border-bottom-color: #9e6816;
+  color: #1a0e05;
+}
+
+.reed-kattai {
+  display: block;
+  font-size: 0.7rem;
+  font-weight: normal;
+  opacity: 0.85;
+}
+
+/* Bottom Switches & Volume */
+.box-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding-top: 12px;
+  border-top: 1px solid rgba(197, 147, 63, 0.35);
+}
+
+.power-toggle-btn {
+  padding: 9px 22px;
+  font-size: 0.95rem;
+  font-weight: bold;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  border-radius: 6px;
+  border: 1px solid #d49e42;
+  background: #3a2312;
+  color: #f6ead6;
+  cursor: pointer;
+}
+
+.power-toggle-btn.on {
+  background: linear-gradient(180deg, #e7ad48 0%, #b87c1e 100%);
+  color: #190e05;
+  border-color: #ffe09e;
+}
+
+.mini-toggle-btn {
+  padding: 7px 12px;
+  font-size: 0.82rem;
+  border-radius: 6px;
+  border: 1px solid #8c6223;
+  background: #1c1008;
+  color: #e8d5b5;
+  cursor: pointer;
+}
+
+.mini-toggle-btn.active {
+  background: #8c5d19;
+  color: #fff5df;
+  border-color: #f3c878;
+}
+
+.volume-box {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: #e8d5b5;
+}
+
+.volume-box input[type="range"] {
+  accent-color: #e7ad48;
+  width: 110px;
+}
