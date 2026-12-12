@@ -167,6 +167,16 @@ export default function ConventionalShrutiBox() {
   const [heldSemis, setHeldSemis] = useState<number[]>([]);
   const [deerghamMultiplier, setDeerghamMultiplier] = useState<number>(2);
   const [isPlayingScale, setIsPlayingScale] = useState<boolean>(false);
+  const [isMobile, setIsMobile] = useState<boolean>(false);
+
+  useEffect(() => {
+    const updateViewport = () => {
+      setIsMobile(window.innerWidth <= 767);
+    };
+    updateViewport();
+    window.addEventListener('resize', updateViewport);
+    return () => window.removeEventListener('resize', updateViewport);
+  }, []);
 
   const ctxRef = useRef<AudioContext | null>(null);
   const masterGainRef = useRef<GainNode | null>(null);
@@ -779,7 +789,7 @@ export default function ConventionalShrutiBox() {
     });
 
     return {
-      madhyaSwaraKeys: allKeys.slice(0, 13), // Row 1: Sa (0) through Sa' (12) in one line
+      madhyaSwaraKeys: allKeys.slice(0, 13), // Row 1: Sa (0) through Sa' (12)
       taraSwaraKeys: allKeys.slice(13),     // Row 2: R1' (13) through Pa' (19) when High Notes is On
     };
   }, [currentRaga, includeTaraSthayi, maxSemi, pitchIdx]);
@@ -813,16 +823,16 @@ export default function ConventionalShrutiBox() {
           justifyContent: 'center',
           width: '100%',
           minWidth: 0,
-          minHeight: '56px',
-          padding: '12px 1px 6px',
-          borderRadius: '6px',
+          minHeight: isMobile ? '62px' : '56px',
+          padding: isMobile ? '14px 4px 8px' : '12px 1px 6px',
+          borderRadius: isMobile ? '8px' : '6px',
           opacity: k.inRaga ? 1 : 0.45,
           transform: isHeld ? 'translateY(2px) scale(0.97)' : 'none',
           transition: 'transform 0.08s ease, opacity 0.15s ease',
           touchAction: 'none',
         }}
       >
-        {k.shortcut && (
+        {!isMobile && k.shortcut && (
           <span
             style={{
               position: 'absolute',
@@ -839,13 +849,35 @@ export default function ConventionalShrutiBox() {
             {k.shortcut}
           </span>
         )}
-        <span style={{ fontSize: '0.55rem', lineHeight: 1, marginBottom: '2px' }} aria-hidden="true">
+        <span
+          style={{
+            fontSize: isMobile ? '0.68rem' : '0.55rem',
+            lineHeight: 1,
+            marginBottom: isMobile ? '3px' : '2px',
+          }}
+          aria-hidden="true"
+        >
           {swaraMark}
         </span>
-        <span style={{ fontWeight: 700, fontSize: '0.72rem', lineHeight: 1.1, whiteSpace: 'nowrap' }}>
+        <span
+          style={{
+            fontWeight: 700,
+            fontSize: isMobile ? '0.92rem' : '0.72rem',
+            lineHeight: 1.15,
+            whiteSpace: 'nowrap',
+          }}
+        >
           {k.swaraLabel}
         </span>
-        <span className="reed-kattai" style={{ fontSize: '0.54rem', lineHeight: 1.1, marginTop: '2px', whiteSpace: 'nowrap' }}>
+        <span
+          className="reed-kattai"
+          style={{
+            fontSize: isMobile ? '0.66rem' : '0.54rem',
+            lineHeight: 1.15,
+            marginTop: '2px',
+            whiteSpace: 'nowrap',
+          }}
+        >
           {k.pitchName}
         </span>
       </button>
@@ -853,16 +885,41 @@ export default function ConventionalShrutiBox() {
   };
 
   return (
-    <div className="box-backdrop">
-      <div className="shruti-box-casing">
-        <div className="brass-faceplate">
-          <div className="box-header">
-            <h1 className="box-brand">Shruti Box · Sa Pa Sa&apos;</h1>
+    <div
+      className="box-backdrop"
+      style={{ padding: isMobile ? '10px 8px 24px' : undefined }}
+    >
+      <div
+        className="shruti-box-casing"
+        style={{
+          width: '100%',
+          maxWidth: isMobile ? '100%' : undefined,
+          borderRadius: isMobile ? '16px' : undefined,
+        }}
+      >
+        <div
+          className="brass-faceplate"
+          style={{ padding: isMobile ? '12px 10px' : undefined }}
+        >
+          <div
+            className="box-header"
+            style={{
+              flexDirection: isMobile ? 'column' : undefined,
+              alignItems: isMobile ? 'flex-start' : undefined,
+              gap: isMobile ? '4px' : undefined,
+            }}
+          >
+            <h1
+              className="box-brand"
+              style={{ fontSize: isMobile ? '1.05rem' : undefined }}
+            >
+              Shruti Box · Sa Pa Sa&apos;
+            </h1>
             <div className="box-pitch-readout">
               {currentPitch.key} ({currentPitch.kattai}) · {saHz.toFixed(1)} Hz
               {centsOffset !== 0 ? ` (${centsOffset > 0 ? `+${centsOffset}` : centsOffset}¢)` : ''}
             </div>
-            <div className="small opacity-75 ml-2">
+            <div className="small opacity-75">
               Pick a Sa (Kattai) where you can sing comfortably without strain.
             </div>
           </div>
@@ -870,7 +927,10 @@ export default function ConventionalShrutiBox() {
           <div className="tanpura-deck">
             <div
               className="tanpura-strings-row"
-              style={{ gridTemplateColumns: 'repeat(3, 1fr)' }}
+              style={{
+                gridTemplateColumns: 'repeat(3, 1fr)',
+                gap: isMobile ? '6px' : undefined,
+              }}
             >
               {stringButtons.map((btn, idx) => (
                 <button
@@ -878,6 +938,7 @@ export default function ConventionalShrutiBox() {
                   type="button"
                   onClick={() => playStepNote(btn.freq, idx, 5.0)}
                   className={`peg-string-btn ${activeStep === idx ? 'plucking' : ''}`}
+                  style={{ minHeight: isMobile ? '52px' : undefined }}
                 >
                   <span className="peg-label">{btn.label}</span>
                   <span className="peg-sub">{btn.sub}</span>
@@ -886,13 +947,25 @@ export default function ConventionalShrutiBox() {
             </div>
           </div>
 
-          <div className="reed-keys-grid">
+          <div
+            className="reed-keys-grid"
+            style={
+              isMobile
+                ? {
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
+                    gap: '6px',
+                  }
+                : undefined
+            }
+          >
             {PITCHES.map((p, idx) => (
               <button
                 key={p.key}
                 type="button"
                 onClick={() => setPitchIdx(idx)}
                 className={`reed-key ${pitchIdx === idx ? 'selected' : ''}`}
+                style={{ minHeight: isMobile ? '48px' : undefined }}
               >
                 <span>{p.key}</span>
                 <span className="reed-kattai">{p.kattai}</span>
@@ -900,12 +973,24 @@ export default function ConventionalShrutiBox() {
             ))}
           </div>
 
-          <div className="box-controls mt-2">
+          <div
+            className="box-controls mt-2"
+            style={
+              isMobile
+                ? {
+                    display: 'grid',
+                    gridTemplateColumns: '1fr 1fr',
+                    gap: '8px',
+                  }
+                : undefined
+            }
+          >
             {!isPlaying || isPaused ? (
               <button
                 type="button"
                 onClick={handleStartOrResume}
                 className="power-toggle-btn on"
+                style={{ minHeight: isMobile ? '42px' : undefined }}
               >
                 {isPaused ? 'Resume' : 'Start'}
               </button>
@@ -914,6 +999,7 @@ export default function ConventionalShrutiBox() {
                 type="button"
                 onClick={handlePause}
                 className="power-toggle-btn"
+                style={{ minHeight: isMobile ? '42px' : undefined }}
               >
                 Pause
               </button>
@@ -923,12 +1009,16 @@ export default function ConventionalShrutiBox() {
               type="button"
               onClick={handleStop}
               className="mini-toggle-btn"
+              style={{ minHeight: isMobile ? '42px' : undefined }}
               disabled={!isPlaying && !isPaused && heldSemis.length === 0 && !isPlayingScale}
             >
               Stop
             </button>
 
-            <label className="volume-box">
+            <label
+              className="volume-box"
+              style={isMobile ? { gridColumn: '1 / -1', justifyContent: 'space-between' } : undefined}
+            >
               <span>Vol</span>
               <input
                 type="range"
@@ -937,10 +1027,14 @@ export default function ConventionalShrutiBox() {
                 step="0.02"
                 value={volume}
                 onChange={(e) => setVolume(parseFloat(e.target.value))}
+                style={isMobile ? { width: '75%' } : undefined}
               />
             </label>
 
-            <div className="small fw-semibold">
+            <div
+              className="small fw-semibold"
+              style={isMobile ? { gridColumn: '1 / -1' } : undefined}
+            >
               {activeSwaraInfo
                 ? `${activeSwaraInfo.label} · ${activeSwaraInfo.freq.toFixed(1)} Hz`
                 : 'Swara: —'}
@@ -951,8 +1045,14 @@ export default function ConventionalShrutiBox() {
             className="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-2 pt-2"
             style={{ borderTop: '1px solid rgba(180, 130, 55, 0.25)' }}
           >
-            <div className="d-flex flex-wrap align-items-center gap-2">
-              <label className="volume-box">
+            <div
+              className="d-flex flex-wrap align-items-center gap-2"
+              style={{ width: isMobile ? '100%' : undefined }}
+            >
+              <label
+                className="volume-box"
+                style={isMobile ? { flex: '1 1 100%', justifyContent: 'space-between' } : undefined}
+              >
                 <span>Drone</span>
                 <input
                   type="range"
@@ -961,10 +1061,14 @@ export default function ConventionalShrutiBox() {
                   step="0.02"
                   value={droneBalance}
                   onChange={(e) => setDroneBalance(parseFloat(e.target.value))}
+                  style={isMobile ? { width: '72%' } : undefined}
                 />
               </label>
 
-              <label className="volume-box">
+              <label
+                className="volume-box"
+                style={isMobile ? { flex: '1 1 100%', justifyContent: 'space-between' } : undefined}
+              >
                 <span>Swara</span>
                 <input
                   type="range"
@@ -973,11 +1077,15 @@ export default function ConventionalShrutiBox() {
                   step="0.02"
                   value={swaraBalance}
                   onChange={(e) => setSwaraBalance(parseFloat(e.target.value))}
+                  style={isMobile ? { width: '72%' } : undefined}
                 />
               </label>
             </div>
 
-            <div className="d-flex flex-wrap align-items-center gap-2">
+            <div
+              className="d-flex flex-wrap align-items-center gap-2"
+              style={{ width: isMobile ? '100%' : undefined }}
+            >
               <div className="d-flex align-items-center gap-1">
                 {[440, 432].map((refHz) => (
                   <button
@@ -985,13 +1093,18 @@ export default function ConventionalShrutiBox() {
                     type="button"
                     onClick={() => setA4Ref(refHz)}
                     className={`mini-toggle-btn ${a4Ref === refHz ? 'active' : ''}`}
+                    style={{ minHeight: isMobile ? '36px' : undefined }}
                   >
                     A4={refHz}
                   </button>
                 ))}
               </div>
 
-              <label className="volume-box" title="Fine-tune offset in cents">
+              <label
+                className="volume-box"
+                title="Fine-tune offset in cents"
+                style={isMobile ? { flex: '1 1 auto', justifyContent: 'space-between' } : undefined}
+              >
                 <span>
                   {centsOffset > 0 ? `+${centsOffset}¢` : `${centsOffset}¢`}
                 </span>
@@ -1002,6 +1115,7 @@ export default function ConventionalShrutiBox() {
                   step="1"
                   value={centsOffset}
                   onChange={(e) => setCentsOffset(parseInt(e.target.value, 10))}
+                  style={isMobile ? { width: '62%' } : undefined}
                 />
               </label>
 
@@ -1010,6 +1124,7 @@ export default function ConventionalShrutiBox() {
                   type="button"
                   onClick={() => setCentsOffset(0)}
                   className="mini-toggle-btn"
+                  style={{ minHeight: isMobile ? '36px' : undefined }}
                 >
                   0¢
                 </button>
@@ -1048,41 +1163,61 @@ export default function ConventionalShrutiBox() {
                 </select>
               </div>
 
-              <button
-                type="button"
-                onClick={() => void handlePlayArohanaAvarohana()}
-                className={`mini-toggle-btn ${isPlayingScale ? 'active' : ''}`}
+              <div
+                className="d-flex flex-wrap align-items-center gap-2"
+                style={{ width: isMobile ? '100%' : undefined }}
               >
-                {isPlayingScale ? 'Stop Scale' : 'Scale (↑↓)'}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => void handlePlayArohanaAvarohana()}
+                  className={`mini-toggle-btn ${isPlayingScale ? 'active' : ''}`}
+                  style={{
+                    flex: isMobile ? '1 1 45%' : undefined,
+                    minHeight: isMobile ? '38px' : undefined,
+                  }}
+                >
+                  {isPlayingScale ? 'Stop Scale' : 'Scale (↑↓)'}
+                </button>
 
-              <button
-                type="button"
-                onClick={() => {
-                  stopScalePlayback();
-                  releaseAllHeldSwaras();
-                  setIncludeTaraSthayi((prev) => !prev);
-                }}
-                className={`mini-toggle-btn ${includeTaraSthayi ? 'active' : ''}`}
-              >
-                {includeTaraSthayi ? 'High Notes: On' : 'High Notes: Off'}
-              </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    stopScalePlayback();
+                    releaseAllHeldSwaras();
+                    setIncludeTaraSthayi((prev) => !prev);
+                  }}
+                  className={`mini-toggle-btn ${includeTaraSthayi ? 'active' : ''}`}
+                  style={{
+                    flex: isMobile ? '1 1 45%' : undefined,
+                    minHeight: isMobile ? '38px' : undefined,
+                  }}
+                >
+                  {includeTaraSthayi ? 'High Notes: On' : 'High Notes: Off'}
+                </button>
 
-              <div className="d-flex align-items-center gap-1">
-                {[
-                  { label: '1x', val: 1 },
-                  { label: '2x', val: 2 },
-                  { label: '3x', val: 3 },
-                ].map((opt) => (
-                  <button
-                    key={opt.val}
-                    type="button"
-                    onClick={() => setDeerghamMultiplier(opt.val)}
-                    className={`mini-toggle-btn ${deerghamMultiplier === opt.val ? 'active' : ''}`}
-                  >
-                    {opt.label}
-                  </button>
-                ))}
+                <div
+                  className="d-flex align-items-center gap-1"
+                  style={{ flex: isMobile ? '1 1 100%' : undefined }}
+                >
+                  {[
+                    { label: '1x', val: 1 },
+                    { label: '2x', val: 2 },
+                    { label: '3x', val: 3 },
+                  ].map((opt) => (
+                    <button
+                      key={opt.val}
+                      type="button"
+                      onClick={() => setDeerghamMultiplier(opt.val)}
+                      className={`mini-toggle-btn ${deerghamMultiplier === opt.val ? 'active' : ''}`}
+                      style={{
+                        flex: isMobile ? '1 1 0' : undefined,
+                        minHeight: isMobile ? '36px' : undefined,
+                      }}
+                    >
+                      {opt.label}
+                    </button>
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -1094,8 +1229,10 @@ export default function ConventionalShrutiBox() {
             <div
               style={{
                 display: 'grid',
-                gridTemplateColumns: 'repeat(13, minmax(0, 1fr))',
-                gap: '3px',
+                gridTemplateColumns: isMobile
+                  ? 'repeat(4, minmax(0, 1fr))'
+                  : 'repeat(13, minmax(0, 1fr))',
+                gap: isMobile ? '6px' : '3px',
               }}
             >
               {madhyaSwaraKeys.map(renderSwaraButton)}
@@ -1103,11 +1240,13 @@ export default function ConventionalShrutiBox() {
 
             {includeTaraSthayi && taraSwaraKeys.length > 0 && (
               <div
-                className="mt-1"
+                className={isMobile ? 'mt-2' : 'mt-1'}
                 style={{
                   display: 'grid',
-                  gridTemplateColumns: 'repeat(13, minmax(0, 1fr))',
-                  gap: '3px',
+                  gridTemplateColumns: isMobile
+                    ? 'repeat(4, minmax(0, 1fr))'
+                    : 'repeat(13, minmax(0, 1fr))',
+                  gap: isMobile ? '6px' : '3px',
                 }}
               >
                 {taraSwaraKeys.map(renderSwaraButton)}
@@ -1115,7 +1254,7 @@ export default function ConventionalShrutiBox() {
             )}
 
             <div className="small opacity-75 mt-2">
-              Keep Drone slightly lower than your voice when singing Sarali Varisai or holding Sa and Pa.
+              Keep Drone slightly lower than your voice when singing Sarali swaras or holding Sa and Pa.
             </div>
           </div>
         </div>
