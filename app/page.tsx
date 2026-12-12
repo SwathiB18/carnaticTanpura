@@ -443,7 +443,7 @@ export default function ConventionalShrutiBox() {
     (semi: number) => {
       const ctx = ensureEngine();
       if (ctx.state === 'suspended') {
-        ctx.resume();
+        void ctx.resume();
       }
       if (!swaraGainRef.current) return;
 
@@ -464,10 +464,16 @@ export default function ConventionalShrutiBox() {
       setActiveSwaraSemi(semi);
       setHeldSemis((prev) => (prev.includes(semi) ? prev : [...prev, semi]));
 
+      // 1x = 0.6s hold, 2x = 1.2s hold, 3x = 1.8s hold
+      const holdSec = 0.6 * deerghamMultiplier;
+      // 1x = 0.25s release, 2x = 0.50s release, 3x = 0.75s release
+      const releaseSec = 0.25 * deerghamMultiplier;
+
       const voiceGain = ctx.createGain();
+      voiceGain.gain.cancelScheduledValues(now);
       voiceGain.gain.setValueAtTime(0.0001, now);
-      voiceGain.gain.linearRampToValueAtTime(0.28, now + 0.06);
-      voiceGain.gain.setTargetAtTime(0.22, now + 0.14, 0.22 * deerghamMultiplier);
+      voiceGain.gain.linearRampToValueAtTime(0.28, now + 0.05);
+      voiceGain.gain.linearRampToValueAtTime(0.24, now + 0.05 + holdSec);
 
       const osc1 = ctx.createOscillator();
       osc1.type = 'sawtooth';
@@ -485,8 +491,10 @@ export default function ConventionalShrutiBox() {
       oscHarm.detune.setValueAtTime(1.5, now);
 
       const harmGain = ctx.createGain();
+      harmGain.gain.cancelScheduledValues(now);
       harmGain.gain.setValueAtTime(0.02, now);
-      harmGain.gain.linearRampToValueAtTime(0.34, now + 0.25);
+      harmGain.gain.linearRampToValueAtTime(0.34, now + 0.12);
+      harmGain.gain.linearRampToValueAtTime(0.28, now + 0.12 + holdSec);
 
       osc1.connect(voiceGain);
       osc2.connect(voiceGain);
@@ -500,19 +508,20 @@ export default function ConventionalShrutiBox() {
 
       const stopVoice = () => {
         const t = ctx.currentTime;
-        const releaseSec = 0.18 * deerghamMultiplier;
         try {
+          const currentVoice = Math.max(0.0001, voiceGain.gain.value);
           voiceGain.gain.cancelScheduledValues(t);
-          voiceGain.gain.setValueAtTime(Math.max(0.0001, voiceGain.gain.value), t);
-          voiceGain.gain.exponentialRampToValueAtTime(0.0001, t + releaseSec);
+          voiceGain.gain.setValueAtTime(currentVoice, t);
+          voiceGain.gain.linearRampToValueAtTime(0.0001, t + releaseSec);
 
+          const currentHarm = Math.max(0.0001, harmGain.gain.value);
           harmGain.gain.cancelScheduledValues(t);
-          harmGain.gain.setValueAtTime(Math.max(0.0001, harmGain.gain.value), t);
-          harmGain.gain.exponentialRampToValueAtTime(0.0001, t + releaseSec);
+          harmGain.gain.setValueAtTime(currentHarm, t);
+          harmGain.gain.linearRampToValueAtTime(0.0001, t + releaseSec);
 
-          osc1.stop(t + releaseSec + 0.05);
-          osc2.stop(t + releaseSec + 0.05);
-          oscHarm.stop(t + releaseSec + 0.05);
+          osc1.stop(t + releaseSec + 0.03);
+          osc2.stop(t + releaseSec + 0.03);
+          oscHarm.stop(t + releaseSec + 0.03);
         } catch {
           // Already stopped
         }
