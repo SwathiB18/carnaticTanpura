@@ -13,8 +13,8 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "Shruti Box & Raga generator",
-  description: "",
+  title: "Carnatic Tanpura",
+  description: "Shruti Box & Raga generator",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

@@ -134,6 +134,8 @@ const KEYBOARD_MAP: string[] = [
   'k', 'o', 'l', 'p', ';', "'", '[', ']', ',',
 ];
 
+const A4_REF_HZ = 440;
+
 function makeReedBuzzCurve(drive = 8.5): Float32Array<ArrayBuffer> {
   const samples = 44100;
   const buffer = new ArrayBuffer(samples * Float32Array.BYTES_PER_ELEMENT);
@@ -150,7 +152,6 @@ function makeReedBuzzCurve(drive = 8.5): Float32Array<ArrayBuffer> {
 
 export default function ConventionalShrutiBox() {
   const [pitchIdx, setPitchIdx] = useState<number>(8); // G# / 5.5 Kattai
-  const [a4Ref, setA4Ref] = useState<number>(440);
   const [centsOffset, setCentsOffset] = useState<number>(0);
 
   const [volume, setVolume] = useState<number>(0.3);
@@ -169,13 +170,18 @@ export default function ConventionalShrutiBox() {
   const [isPlayingScale, setIsPlayingScale] = useState<boolean>(false);
   const [isMobile, setIsMobile] = useState<boolean>(false);
 
+  const volumeRef = useRef<number>(volume);
+  volumeRef.current = volume;
+
+  const swaraBalanceRef = useRef<number>(swaraBalance);
+  swaraBalanceRef.current = swaraBalance;
+
   useEffect(() => {
-    const updateViewport = () => {
-      setIsMobile(window.innerWidth <= 767);
-    };
+    const mq = window.matchMedia('(max-width: 767px)');
+    const updateViewport = () => setIsMobile(mq.matches);
     updateViewport();
-    window.addEventListener('resize', updateViewport);
-    return () => window.removeEventListener('resize', updateViewport);
+    mq.addEventListener('change', updateViewport);
+    return () => mq.removeEventListener('change', updateViewport);
   }, []);
 
   const ctxRef = useRef<AudioContext | null>(null);
@@ -194,8 +200,8 @@ export default function ConventionalShrutiBox() {
   const saHz = useMemo(() => {
     const midi = 60 + PITCHES[pitchIdx].semi;
     const calibratedSemitone = midi - 69 + centsOffset / 100;
-    return a4Ref * Math.pow(2, calibratedSemitone / 12);
-  }, [pitchIdx, a4Ref, centsOffset]);
+    return A4_REF_HZ * Math.pow(2, calibratedSemitone / 12);
+  }, [pitchIdx, centsOffset]);
 
   const currentRaga = MELAKARTA_RAGAS[selectedRagaIdx];
 
@@ -325,7 +331,8 @@ export default function ConventionalShrutiBox() {
     masterGainRef.current = masterGain;
 
     return ctx;
-  }, [droneBalance, swaraBalance]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   useEffect(() => {
     const ctx = ctxRef.current;
@@ -383,7 +390,7 @@ export default function ConventionalShrutiBox() {
     (freq: number, buttonIdx: number | null, holdSec = 5.6, gainScale = 1.0) => {
       const ctx = ensureEngine();
       if (ctx.state === 'suspended') {
-        ctx.resume();
+        void ctx.resume();
       }
       if (!droneGainRef.current) return;
 
@@ -455,9 +462,9 @@ export default function ConventionalShrutiBox() {
 
       const now = ctx.currentTime;
       const master = masterGainRef.current;
-      if (master && swaraBalance > 0) {
+      if (master && swaraBalanceRef.current > 0) {
         master.gain.cancelScheduledValues(now);
-        master.gain.setTargetAtTime(volume * 0.6, now, 0.02);
+        master.gain.setTargetAtTime(volumeRef.current * 0.6, now, 0.02);
       }
 
       const freq = saHz * Math.pow(2, semi / 12);
@@ -535,7 +542,7 @@ export default function ConventionalShrutiBox() {
         stop: stopVoice,
       };
     },
-    [deerghamMultiplier, ensureEngine, saHz, swaraBalance, volume]
+    [deerghamMultiplier, ensureEngine, saHz]
   );
 
   const releaseHeldSwara = useCallback((semi: number) => {
@@ -591,7 +598,7 @@ export default function ConventionalShrutiBox() {
 
     if (!swaraGainRef.current || !masterGainRef.current) return;
 
-    const targetMaster = swaraBalance > 0 ? volume * 0.6 : 0;
+    const targetMaster = swaraBalanceRef.current > 0 ? volumeRef.current * 0.6 : 0;
     const t0 = ctx.currentTime;
     masterGainRef.current.gain.cancelScheduledValues(t0);
     masterGainRef.current.gain.setValueAtTime(targetMaster, t0);
@@ -673,17 +680,20 @@ export default function ConventionalShrutiBox() {
 
     const initialTimer = setTimeout(advanceStep, 80);
     scaleTimersRef.current = [initialTimer];
-  }, [ensureEngine, isPlayingScale, saHz, scaleSequenceSemis, stopScalePlayback, swaraBalance, volume]);
+  }, [ensureEngine, isPlayingScale, saHz, scaleSequenceSemis, stopScalePlayback]);
 
   const maxSemi = includeTaraSthayi ? 19 : 12;
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.repeat) return;
+      if (e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'SELECT' || target.tagName === 'INPUT')) return;
+      if (target && (target.tagName === 'SELECT' || target.tagName === 'INPUT' || target.isContentEditable)) {
+        return;
+      }
       const semi = KEYBOARD_MAP.indexOf(e.key.toLowerCase());
       if (semi !== -1 && semi <= maxSemi) {
+        e.preventDefault();
         startHeldSwara(semi);
       }
     };
@@ -718,7 +728,7 @@ export default function ConventionalShrutiBox() {
     if (timerRef.current) clearTimeout(timerRef.current);
     const ctx = ensureEngine();
     if (ctx.state === 'suspended') {
-      ctx.resume();
+      void ctx.resume();
     }
     if (!isPlaying) {
       stepIndexRef.current = 0;
@@ -757,7 +767,7 @@ export default function ConventionalShrutiBox() {
       }
       stopAllVoicesSilent();
       if (ctxRef.current) {
-        ctxRef.current.close();
+        void ctxRef.current.close();
         ctxRef.current = null;
       }
     };
@@ -811,6 +821,7 @@ export default function ConventionalShrutiBox() {
       <button
         key={k.semi}
         type="button"
+        onMouseDown={(e) => e.preventDefault()}
         onPointerDown={(e) => {
           e.preventDefault();
           startHeldSwara(k.semi);
@@ -839,6 +850,8 @@ export default function ConventionalShrutiBox() {
           transform: isHeld ? 'translateY(2px) scale(0.97)' : 'none',
           transition: 'transform 0.08s ease, opacity 0.15s ease',
           touchAction: 'none',
+          userSelect: 'none',
+          WebkitUserSelect: 'none',
         }}
       >
         {!isMobile && k.shortcut && (
@@ -853,6 +866,8 @@ export default function ConventionalShrutiBox() {
               borderRadius: '3px',
               background: 'rgba(20, 12, 6, 0.22)',
               opacity: 0.78,
+              userSelect: 'none',
+              WebkitUserSelect: 'none',
             }}
           >
             {k.shortcut}
@@ -896,7 +911,11 @@ export default function ConventionalShrutiBox() {
   return (
     <div
       className="box-backdrop"
-      style={{ padding: isMobile ? '10px 8px 24px' : undefined }}
+      style={{
+        padding: isMobile ? '10px 8px 24px' : undefined,
+        userSelect: 'none',
+        WebkitUserSelect: 'none',
+      }}
     >
       <div
         className="shruti-box-casing"
@@ -910,30 +929,37 @@ export default function ConventionalShrutiBox() {
           className="brass-faceplate"
           style={{ padding: isMobile ? '12px 10px' : undefined }}
         >
+          {/* Plain-language header so any first-time visitor knows what this tool does */}
           <div
             className="box-header"
             style={{
-              flexDirection: isMobile ? 'column' : undefined,
-              alignItems: isMobile ? 'flex-start' : undefined,
-              gap: isMobile ? '4px' : undefined,
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'stretch',
+              gap: '6px',
             }}
           >
-            <h1
-              className="box-brand"
-              style={{ fontSize: isMobile ? '1.05rem' : undefined }}
-            >
-              Shruti Box · Sa Pa Sa&apos;
-            </h1>
-            <div className="box-pitch-readout">
-              {currentPitch.key} ({currentPitch.kattai}) · {saHz.toFixed(1)} Hz
-              {centsOffset !== 0 ? ` (${centsOffset > 0 ? `+${centsOffset}` : centsOffset}¢)` : ''}
+            <div className="d-flex flex-wrap align-items-baseline justify-content-between gap-2">
+              <h1
+                className="box-brand mb-0"
+                style={{ fontSize: isMobile ? '1.05rem' : '1.2rem' }}
+              >
+                Carnatic Tanpura· Sa Pa Sa&apos;
+              </h1>
+              <div className="box-pitch-readout">
+                {currentPitch.key} ({currentPitch.kattai} Kattai) · {saHz.toFixed(1)} Hz
+                {centsOffset !== 0 ? ` (${centsOffset > 0 ? `+${centsOffset}` : centsOffset}¢)` : ''}
+              </div>
             </div>
-            <div className="small opacity-75">
-              Pick a Sa (Kattai) where you can sing comfortably without strain.
-            </div>
+            <p className="small mb-0 opacity-85">
+              Indian classical drone &amp; scale tool for singing practice. Pick a comfortable base pitch, tap <strong>Start Drone</strong> or tap <strong>Auto-Play Scale</strong> or press note keys.
+            </p>
           </div>
 
           <div className="tanpura-deck">
+            <div className="small opacity-75 mb-1">
+              Background Drone Notes (Tap any pad to preview):
+            </div>
             <div
               className="tanpura-strings-row"
               style={{
@@ -945,6 +971,7 @@ export default function ConventionalShrutiBox() {
                 <button
                   key={btn.id}
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => playStepNote(btn.freq, idx, 5.0)}
                   className={`peg-string-btn ${activeStep === idx ? 'plucking' : ''}`}
                   style={{ minHeight: isMobile ? '52px' : undefined }}
@@ -956,6 +983,9 @@ export default function ConventionalShrutiBox() {
             </div>
           </div>
 
+          <div className="small opacity-75 mt-2 mb-1">
+            Select Starting Vocal Pitch (C to B / 1 to 7 Kattai):
+          </div>
           <div
             className="reed-keys-grid"
             style={
@@ -972,6 +1002,7 @@ export default function ConventionalShrutiBox() {
               <button
                 key={p.key}
                 type="button"
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={() => setPitchIdx(idx)}
                 className={`reed-key ${pitchIdx === idx ? 'selected' : ''}`}
                 style={{ minHeight: isMobile ? '48px' : undefined }}
@@ -997,15 +1028,17 @@ export default function ConventionalShrutiBox() {
             {!isPlaying || isPaused ? (
               <button
                 type="button"
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={handleStartOrResume}
                 className="power-toggle-btn on"
                 style={{ minHeight: isMobile ? '42px' : undefined }}
               >
-                {isPaused ? 'Resume' : 'Start'}
+                {isPaused ? 'Resume Drone' : 'Start Drone'}
               </button>
             ) : (
               <button
                 type="button"
+                onMouseDown={(e) => e.preventDefault()}
                 onClick={handlePause}
                 className="power-toggle-btn"
                 style={{ minHeight: isMobile ? '42px' : undefined }}
@@ -1016,19 +1049,20 @@ export default function ConventionalShrutiBox() {
 
             <button
               type="button"
+              onMouseDown={(e) => e.preventDefault()}
               onClick={handleStop}
               className="mini-toggle-btn"
               style={{ minHeight: isMobile ? '42px' : undefined }}
               disabled={!isPlaying && !isPaused && heldSemis.length === 0 && !isPlayingScale}
             >
-              Stop
+              Stop All
             </button>
 
             <label
               className="volume-box"
               style={isMobile ? { gridColumn: '1 / -1', justifyContent: 'space-between' } : undefined}
             >
-              <span>Vol</span>
+              <span>Master Vol</span>
               <input
                 type="range"
                 min="0"
@@ -1036,7 +1070,7 @@ export default function ConventionalShrutiBox() {
                 step="0.02"
                 value={volume}
                 onChange={(e) => setVolume(parseFloat(e.target.value))}
-                style={isMobile ? { width: '75%' } : undefined}
+                style={isMobile ? { width: '68%' } : undefined}
               />
             </label>
 
@@ -1045,8 +1079,8 @@ export default function ConventionalShrutiBox() {
               style={isMobile ? { gridColumn: '1 / -1' } : undefined}
             >
               {activeSwaraInfo
-                ? `${activeSwaraInfo.label} · ${activeSwaraInfo.freq.toFixed(1)} Hz`
-                : 'Swara: —'}
+                ? `Playing Note: ${activeSwaraInfo.label} · ${activeSwaraInfo.freq.toFixed(1)} Hz`
+                : 'Playing Note: None'}
             </div>
           </div>
 
@@ -1056,13 +1090,13 @@ export default function ConventionalShrutiBox() {
           >
             <div
               className="d-flex flex-wrap align-items-center gap-2"
-              style={{ width: isMobile ? '100%' : undefined }}
+              style={{ flex: isMobile ? '1 1 100%' : '1 1 auto' }}
             >
               <label
                 className="volume-box"
                 style={isMobile ? { flex: '1 1 100%', justifyContent: 'space-between' } : undefined}
               >
-                <span>Drone</span>
+                <span>Drone Vol</span>
                 <input
                   type="range"
                   min="0"
@@ -1070,7 +1104,7 @@ export default function ConventionalShrutiBox() {
                   step="0.02"
                   value={droneBalance}
                   onChange={(e) => setDroneBalance(parseFloat(e.target.value))}
-                  style={isMobile ? { width: '72%' } : undefined}
+                  style={isMobile ? { width: '68%' } : undefined}
                 />
               </label>
 
@@ -1078,7 +1112,7 @@ export default function ConventionalShrutiBox() {
                 className="volume-box"
                 style={isMobile ? { flex: '1 1 100%', justifyContent: 'space-between' } : undefined}
               >
-                <span>Swara</span>
+                <span>Note Keys Vol</span>
                 <input
                   type="range"
                   min="0"
@@ -1086,7 +1120,7 @@ export default function ConventionalShrutiBox() {
                   step="0.02"
                   value={swaraBalance}
                   onChange={(e) => setSwaraBalance(parseFloat(e.target.value))}
-                  style={isMobile ? { width: '72%' } : undefined}
+                  style={isMobile ? { width: '68%' } : undefined}
                 />
               </label>
             </div>
@@ -1095,27 +1129,13 @@ export default function ConventionalShrutiBox() {
               className="d-flex flex-wrap align-items-center gap-2"
               style={{ width: isMobile ? '100%' : undefined }}
             >
-              <div className="d-flex align-items-center gap-1">
-                {[440, 432].map((refHz) => (
-                  <button
-                    key={refHz}
-                    type="button"
-                    onClick={() => setA4Ref(refHz)}
-                    className={`mini-toggle-btn ${a4Ref === refHz ? 'active' : ''}`}
-                    style={{ minHeight: isMobile ? '36px' : undefined }}
-                  >
-                    A4={refHz}
-                  </button>
-                ))}
-              </div>
-
               <label
                 className="volume-box"
-                title="Fine-tune offset in cents"
+                title="Fine-tune pitch offset in cents"
                 style={isMobile ? { flex: '1 1 auto', justifyContent: 'space-between' } : undefined}
               >
                 <span>
-                  {centsOffset > 0 ? `+${centsOffset}¢` : `${centsOffset}¢`}
+                  Fine Tune: {centsOffset > 0 ? `+${centsOffset}¢` : `${centsOffset}¢`}
                 </span>
                 <input
                   type="range"
@@ -1124,13 +1144,14 @@ export default function ConventionalShrutiBox() {
                   step="1"
                   value={centsOffset}
                   onChange={(e) => setCentsOffset(parseInt(e.target.value, 10))}
-                  style={isMobile ? { width: '62%' } : undefined}
+                  style={isMobile ? { width: '58%' } : undefined}
                 />
               </label>
 
               {centsOffset !== 0 && (
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => setCentsOffset(0)}
                   className="mini-toggle-btn"
                   style={{ minHeight: isMobile ? '36px' : undefined }}
@@ -1152,7 +1173,7 @@ export default function ConventionalShrutiBox() {
                   className="small fw-semibold mb-0"
                   style={{ whiteSpace: 'nowrap' }}
                 >
-                  Melakarta:
+                  Raga Scale (Melakarta):
                 </label>
                 <select
                   id="melakarta-select"
@@ -1162,6 +1183,7 @@ export default function ConventionalShrutiBox() {
                     stopScalePlayback();
                     releaseAllHeldSwaras();
                     setSelectedRagaIdx(Number(e.target.value));
+                    e.currentTarget.blur();
                   }}
                 >
                   {MELAKARTA_RAGAS.map((r, idx) => (
@@ -1178,6 +1200,7 @@ export default function ConventionalShrutiBox() {
               >
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => void handlePlayArohanaAvarohana()}
                   className={`mini-toggle-btn ${isPlayingScale ? 'active' : ''}`}
                   style={{
@@ -1185,11 +1208,12 @@ export default function ConventionalShrutiBox() {
                     minHeight: isMobile ? '38px' : undefined,
                   }}
                 >
-                  {isPlayingScale ? 'Stop Scale' : 'Scale (↑↓)'}
+                  {isPlayingScale ? 'Stop Scale' : 'Auto-Play Scale (↑↓)'}
                 </button>
 
                 <button
                   type="button"
+                  onMouseDown={(e) => e.preventDefault()}
                   onClick={() => {
                     stopScalePlayback();
                     releaseAllHeldSwaras();
@@ -1207,7 +1231,9 @@ export default function ConventionalShrutiBox() {
                 <div
                   className="d-flex align-items-center gap-1"
                   style={{ flex: isMobile ? '1 1 100%' : undefined }}
+                  title="Note hold & release length (Deergham)"
                 >
+                  <span className="small opacity-75 me-1">Hold:</span>
                   {[
                     { label: '1x', val: 1 },
                     { label: '2x', val: 2 },
@@ -1216,6 +1242,7 @@ export default function ConventionalShrutiBox() {
                     <button
                       key={opt.val}
                       type="button"
+                      onMouseDown={(e) => e.preventDefault()}
                       onClick={() => setDeerghamMultiplier(opt.val)}
                       className={`mini-toggle-btn ${deerghamMultiplier === opt.val ? 'active' : ''}`}
                       style={{
@@ -1231,8 +1258,16 @@ export default function ConventionalShrutiBox() {
             </div>
 
             <div className="small mb-2">
-              <div><strong>Arohana:</strong> {arohanaAvarohanaText.asc}</div>
-              <div><strong>Avarohana:</strong> {arohanaAvarohanaText.desc}</div>
+              <div>
+                <strong>Arohana (Ascending):</strong> {arohanaAvarohanaText.asc}
+              </div>
+              <div>
+                <strong>Avarohana (Descending):</strong> {arohanaAvarohanaText.desc}
+              </div>
+            </div>
+
+            <div className="small opacity-75 mb-1">
+              Highlighted keys belong to this raga · Press &amp; hold to play a note:
             </div>
 
             <div
@@ -1263,9 +1298,16 @@ export default function ConventionalShrutiBox() {
             )}
 
             <div className="small opacity-75 mt-2">
-              Keep Drone slightly lower than your voice when singing Sarali swaras or holding Sa and Pa.
+              Tip: Keep <strong>Drone Vol</strong> slightly lower than your voice when singing practice scales (Sarali Varisai) or holding Sa and Pa.
             </div>
           </div>
+
+          <footer
+            className="small opacity-75 mt-3 pt-2 text-center"
+            style={{ borderTop: '1px solid rgba(180, 130, 55, 0.25)' }}
+          >
+            © {new Date().getFullYear()} Carnatic Tanpura | by Swathi Bommaraju| All rights reserved.
+          </footer>
         </div>
       </div>
     </div>
